@@ -1,0 +1,14 @@
+{
+  "name": "celpip-trainer",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @celpip/web dev",
+    "build": "pnpm --filter @celpip/web build",
+    "start": "pnpm --filter @celpip/web start",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "db:migrate": "pnpm --filter @celpip/db db:migrate",
+    "db:seed": "pnpm --filter @celpip/db db:seed"
+  },
+  "packageManager": "pnpm@10.34.5"
+}

@@ -1,0 +1,296 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Skill {
+  L
+  R
+  W
+  S
+}
+
+enum AttemptMode {
+  PRACTICE
+  MOCK
+}
+
+enum AttemptStatus {
+  DRAFT
+  SUBMITTED
+  GRADING
+  GRADED
+  FAILED
+}
+
+enum GradeSource {
+  LLM
+  HEURISTIC
+  HUMAN
+}
+
+enum IssueStatus {
+  OPEN
+  RECURRING
+  FIXED
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  role          String         @default("learner")
+  createdAt     DateTime       @default(now())
+  profile       LearnerProfile?
+  attempts      Attempt[]
+  issues        Issue[]
+  drills        Drill[]
+  mockSessions  MockSession[]
+  events        Event[]
+}
+
+model LearnerProfile {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetL      Int      @default(10)
+  targetR      Int      @default(10)
+  targetW      Int      @default(12)
+  targetS      Int      @default(10)
+  currentBands Json     @default("{\"L\":0,\"R\":0,\"W\":0,\"S\":0}")
+  pathStage    String   @default("W_TONE")
+  updatedAt    DateTime @updatedAt
+}
+
+model Prompt {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  skill          Skill
+  taskType       String
+  title          String
+  body           String
+  bullets        Json?
+  bulletKeywords Json?
+  tone           String?
+  prepSec        Int?
+  speakSec       Int?
+  difficulty     Int       @default(2)
+  active         Boolean   @default(true)
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now())
+  attempts       Attempt[]
+}
+
+model Attempt {
+  id            String          @id @default(cuid())
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  promptId      String?
+  prompt        Prompt?         @relation(fields: [promptId], references: [id])
+  questionSetId String?
+  questionSet   QuestionSet?    @relation(fields: [questionSetId], references: [id])
+  skill         Skill
+  mode          AttemptMode     @default(PRACTICE)
+  status        AttemptStatus   @default(DRAFT)
+  startedAt     DateTime        @default(now())
+  submittedAt   DateTime?
+  durationSec   Int?
+  band          Int?
+  detail        Json?
+  mockSessionId String?
+  mockSession   MockSession?    @relation(fields: [mockSessionId], references: [id], onDelete: SetNull)
+  writing       WritingResponse?
+  speaking      SpeakingRecording?
+  answers       AttemptAnswer[]
+  grade         Grade?
+  checklist     AttemptChecklist[]
+  drills        Drill[]
+  mockSection   MockSection?
+  createdAt     DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, skill])
+}
+
+model WritingResponse {
+  attemptId      String   @id
+  attempt        Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  text           String
+  wordCount      Int
+  checklistState Json?
+  updatedAt      DateTime @updatedAt
+}
+
+model SpeakingRecording {
+  id          String   @id @default(cuid())
+  attemptId   String   @unique
+  attempt     Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  storageKey  String
+  mime        String
+  durationSec Int
+  sizeBytes   Int
+  transcript  String?
+  words       Json?
+  fluency     Json?
+  createdAt   DateTime @default(now())
+}
+
+model QuestionSet {
+  id         String     @id @default(cuid())
+  slug       String     @unique
+  skill      Skill
+  taskType   String
+  title      String
+  passage    String
+  audioKey   String?
+  difficulty Int        @default(2)
+  active     Boolean    @default(true)
+  questions  Question[]
+  attempts   Attempt[]
+  createdAt  DateTime   @default(now())
+}
+
+model Question {
+  id          String      @id @default(cuid())
+  setId       String
+  set         QuestionSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+  seq         Int
+  prompt      String
+  options     Json
+  answer      Int
+  explanation String?
+
+  @@unique([setId, seq])
+}
+
+model AttemptAnswer {
+  id          String  @id @default(cuid())
+  attemptId   String
+  attempt     Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionKey String
+  selected    Int
+  correct     Boolean
+  isScored    Boolean @default(true)
+
+  @@unique([attemptId, questionKey])
+}
+
+model Grade {
+  id            String      @id @default(cuid())
+  attemptId     String      @unique
+  attempt       Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  source        GradeSource
+  model         String?
+  promptVersion Int?
+  band          Int
+  dims          Json
+  evidence      Json
+  topFix        String
+  drill         String
+  patternNote   String?
+  confidence    Float?
+  rawResponse   Json?
+  latencyMs     Int?
+  costUsd       Float?
+  createdAt     DateTime    @default(now())
+}
+
+model Issue {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill     Skill
+  dimension String
+  label     String
+  quote     String?
+  count     Int         @default(1)
+  status    IssueStatus @default(OPEN)
+  firstSeen DateTime    @default(now())
+  lastSeen  DateTime    @default(now())
+
+  @@index([userId, status])
+  @@index([userId, label])
+}
+
+model Drill {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attemptId   String?
+  attempt     Attempt?  @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  issueId     String?
+  type        String
+  instruction String
+  dueAt       DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, completedAt])
+}
+
+model ChecklistItem {
+  id       String  @id @default(cuid())
+  skill    Skill
+  taskType String
+  code     String  @unique
+  label    String
+  rule     Json?
+  active   Boolean @default(true)
+}
+
+model AttemptChecklist {
+  id       String  @id @default(cuid())
+  attemptId String
+  attempt  Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  itemCode String
+  passed   Boolean
+  evidence String?
+
+  @@unique([attemptId, itemCode])
+}
+
+model MockSession {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String        @default("IN_PROGRESS")
+  startedAt   DateTime      @default(now())
+  completedAt DateTime?
+  config      Json?
+  result      Json?
+  attempts    Attempt[]
+  sections    MockSection[]
+
+  @@index([userId, startedAt])
+}
+
+model MockSection {
+  id            String      @id @default(cuid())
+  mockSessionId String
+  mockSession   MockSession @relation(fields: [mockSessionId], references: [id], onDelete: Cascade)
+  skill         Skill
+  seq           Int
+  label         String
+  promptId      String?
+  questionSetId String?
+  startedAt     DateTime?
+  endedAt       DateTime?
+  attemptId     String?     @unique
+  attempt       Attempt?    @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+
+  @@unique([mockSessionId, seq])
+}
+
+model Event {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}

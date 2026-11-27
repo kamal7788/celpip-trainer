@@ -1,0 +1,44 @@
+# CELPIP trainer — OpenMediaVault Compose stack
+#
+# Before deploying, replace the three "change-me" values below, or set
+# POSTGRES_PASSWORD, AUTH_SECRET, and DEV_PASSCODE in the stack environment.
+#
+# Data is stored next to this file: ./pgdata and ./uploads.
+# Port 3000 can be changed with PORT (e.g. PORT=8080).
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: celpip
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-change-me-postgres}"
+      POSTGRES_DB: celpip
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U celpip -d celpip"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build:
+      context: https://github.com/kamal7788/celpip-trainer.git#main
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: "postgresql://celpip:${POSTGRES_PASSWORD:-change-me-postgres}@db:5432/celpip?schema=public"
+      AUTH_SECRET: "${AUTH_SECRET:-change-me-auth-secret}"
+      DEV_PASSCODE: "${DEV_PASSCODE:-change-me-passcode}"
+      ALLOWED_EMAIL: "${ALLOWED_EMAIL:-learner@celpip.local}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      LLM_TEXT_MODEL: "${LLM_TEXT_MODEL:-gpt-4o}"
+      STT_MODEL: "${STT_MODEL:-whisper-1}"
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ./uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
